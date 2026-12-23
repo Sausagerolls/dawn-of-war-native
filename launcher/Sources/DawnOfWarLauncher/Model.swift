@@ -141,7 +141,17 @@ final class Model: ObservableObject {
 
     // MARK: Actions
 
+    /// What stops a build and an install.
     var blocker: String? {
+        if let buildBlocker { return buildBlocker }
+        if target != .mac && device.isEmpty {
+            return "Connect and unlock your device, then press Refresh."
+        }
+        return nil
+    }
+
+    /// What stops a build. Saving an .ipa needs no device.
+    var buildBlocker: String? {
         if games.isEmpty { return "Choose at least one game." }
         if let game = games.first(where: { folder($0).isEmpty }) { return "Choose your \(game.name) folder." }
         if files.isEmpty { return "Looking at your game files. If macOS asks for access, choose Allow." }
@@ -152,9 +162,6 @@ final class Model: ObservableObject {
         if requirements.isEmpty { return "Checking tools…" }
         if missing.contains(where: { $0.id == "team" }) { return "Choose your Apple team and an app ID." }
         if !missing.isEmpty { return "Install the missing tools first." }
-        if target != .mac && device.isEmpty {
-            return "Connect and unlock your device, then press Refresh."
-        }
         return nil
     }
 
@@ -172,6 +179,30 @@ final class Model: ObservableObject {
         run(steps, done: target == .mac
             ? "Installed in Applications, with your game files inside."
             : copyFiles ? "Installed. You can play on your device now." : "Installed. Copy your game files before you play.")
+    }
+
+    func saveIPA() {
+        guard let folder = Self.folderForIPAs(games.map { "\($0.name).ipa" }) else { return }
+        run(games.flatMap { [("Building \($0.name)", ["build", "ios"], $0), ("Saving \($0.name).ipa", ["export", "ios", folder.path], $0)] }, done: "Saved in \(folder.lastPathComponent). It installs on the devices registered with your Apple team, and your game files are not inside: copy them to the device as well.")
+    }
+
+    /// Asks where to save, and before replacing files.
+    private static func folderForIPAs(_ names: [String]) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.message = "Where should \(names.joined(separator: " and ")) go?"
+        panel.prompt = "Save Here"
+        guard panel.runModal() == .OK, let folder = panel.url else { return nil }
+        let there = names.filter { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+        if there.isEmpty { return folder }
+        let alert = NSAlert()
+        alert.messageText = "Replace \(there.joined(separator: " and "))?"
+        alert.informativeText = "\u{201C}\(folder.lastPathComponent)\u{201D} already has \(there.count == 1 ? "a file with that name" : "files with those names")."
+        alert.addButton(withTitle: "Replace")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? folder : nil
     }
 
     func copyOnly() { run(games.map(copyStep), done: "Game files copied.") }

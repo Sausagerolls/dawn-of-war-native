@@ -1,0 +1,18 @@
+# Build output
+target/
+out/
+build/
+# Game files must never be committed
+*.big
+*.game
+*.exe
+*.dll
+*.vp6
+*.SkuDef
+*.dat
+*.sga
+*.module
+*.csf
+.DS_Store
+._*
+.build/

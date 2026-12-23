@@ -76,7 +76,7 @@ struct MainView: View {
             if model.target == .ios {
                 Toggle(isOn: $model.renewal) {
                     Text("Keep it from expiring with Renewal")
-                    if Model.hasRenewal { Text("Renewal gets a copy of the app and installs it again before it expires.") } else { Text("Needs [Renewal](https://github.com/Sausagerolls/renewal), a free tool for this Mac. Install it, then open this window again.") }
+                    if Model.hasRenewal { Text("Renewal gets a copy of the app and installs it again before it expires. If its library is on a server, it keeps your game files there too and can put them back.") } else { Text("Needs [Renewal](https://github.com/Sausagerolls/renewal), a free tool for this Mac. Install it, then open this window again.") }
                 }
                 .disabled(!Model.hasRenewal)
             }

@@ -25,7 +25,7 @@
 #   DOW_DEVICE     iPhone or iPad to register with Apple      (ios)
 #   DOW_ICLOUD_CONTAINER   iCloud.<id>: sync saved games (ios, mac; needs a paid developer account)
 #   DOW_FILMS=0    leave the films out
-#   DOW_RENEWAL=1  give Renewal a copy after installing, so the app does not expire   (ios)
+#   DOW_RENEWAL=0  do not give Renewal a copy after installing; by default it gets one if it is installed   (ios)
 #   DOW_SKIP_INTRO=1   go straight to the menu: no logos, no opening film. The campaign films still play
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; SOURCE="$(cd "${HERE}/.." && pwd)"
@@ -215,9 +215,16 @@ P
 # Renewal (github.com/Sausagerolls/renewal) keeps a copy of the app and installs it again before it expires.
 renewal_add() {
     local tool="${HOME}/Library/Application Support/Renewal/renewal.py"
-    [[ "${DOW_RENEWAL:-0}" == 1 ]] || return 0
-    [[ -x "${tool}" ]] || { echo "NOTE: Renewal is not installed, so it did not get a copy of this app."; return 0; }
+    [[ "${DOW_RENEWAL:-1}" == 1 ]] || return 0
+    [[ -x "${tool}" ]] || { [[ -z "${DOW_RENEWAL:-}" ]] || echo "NOTE: Renewal is not installed, so it did not get a copy of this app."; return 0; }
     step "Giving Renewal a copy"; "${tool}" add "$1" || echo "NOTE: The app is installed, but Renewal did not get a copy. Its message is in the log."
+}
+
+# The game files too, so that Renewal can install both again if this Mac loses them. It does not take a file twice.
+renewal_files() { # reads lines of: source, tab, path in the app's Documents folder
+    local tool="${HOME}/Library/Application Support/Renewal/renewal.py"
+    [[ "${DOW_RENEWAL:-1}" == 1 && -x "${tool}" ]] || { cat >/dev/null; return 0; }
+    step "Giving Renewal your game files"; "${tool}" files "$1" --list || echo "NOTE: The game files are on the device, but Renewal did not get a copy. Its message is in the log."
 }
 # Packs a built app as an .ipa. It is signed for the devices in its profile, and replaces a file with the same name.
 save_ipa() { # app, folder, name
@@ -251,6 +258,7 @@ for f in json.load(open(sys.argv[1]))["result"]["files"]:
     send() { local try; for try in 1 2 3 4; do xcrun devicectl device copy to --device "${device}" --source "$1" --destination "Documents/$2" --domain-type appDataContainer --domain-identifier "${DOW_BUNDLE_ID}" >/dev/null && return; (( try < 4 )) && { echo "Connection lost, trying again"; sleep $(( try * 3 )); }; done; die "Could not copy $(basename "$1"). Keep the device unlocked and connected by cable, then try again; finished files are not copied twice."; }
     while read -r _ f; do step "Copying $(basename "$f")"; send "${GAME}/$f" "Game/$f" < /dev/null; done < "${todo}"
     rm -f "${have}" "${want}" "${todo}"; step "Game files copied"
+    game_list | while IFS= read -r f; do printf '%s\t%s\n' "${GAME}/$f" "Game/$f"; done | renewal_files "${DOW_BUNDLE_ID}"
 }
 log() {
     local f; f="$(mktemp)"; rm -f "$f"; xcrun devicectl device copy from --device "$2" --domain-type appDataContainer --domain-identifier "${DOW_BUNDLE_ID}" --source Documents/log.txt --destination "$f" >/dev/null 2>&1 && cat "$f" || die "No log on the device"; rm -f "$f"
